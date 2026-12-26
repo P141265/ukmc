@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><meta name="theme-color" content="#101016"><meta name="description" content="Ruang komuniti kampus UKM. Luahkan, berbincang dan dengar suara warga UKM.">
+<title>UKMC — Suara Kampus</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+ <aside class="sidebar">
+  <a class="brand" href="#home" data-view="home"><span class="logo"><i></i><i></i><i></i></span><span>ukmc<span class="brand-dot">.</span><small>UKM CONFESSIONS</small></span></a>
+  <div class="nav-label">KOMUNITI</div>
+  <nav id="desktop-nav"></nav>
+  <button class="primary sidebar-post" data-action="compose"><span data-icon="plus"></span> Tulis confession</button>
+  <div class="side-bottom"><div class="demo-label"><span class="tiny-dot"></span> Public beta</div><button class="nav-btn" data-action="theme"><span data-icon="sun"></span><span id="themeLabel">Mod cerah</span></button><button class="nav-btn" data-view="admin"><span data-icon="shield"></span> Moderasi</button><div class="side-foot">Bebas bersuara. Saling menghormati.<br>© UKMC · Bukan platform rasmi UKM.</div></div>
+ </aside>
+ <main class="main">
+  <header class="topbar"><div class="mobile-brand"><a class="brand" href="#home" data-view="home"><span class="logo"><i></i><i></i><i></i></span><span>ukmc<span class="brand-dot">.</span></span></a></div><div class="desktop-heading"><span class="mini-title">KOMUNITI KAMPUS</span><strong id="page-title">Home</strong></div><div class="top-actions"><button class="icon-btn search-toggle" data-action="search" aria-label="Cari"><span data-icon="search"></span></button><button class="icon-btn notification" data-action="inbox" aria-label="Aktiviti saya"><span data-icon="bell"></span><i></i></button><button class="user-avatar" data-view="profile" aria-label="Profil anonim"><span data-icon="ghost"></span></button></div></header>
+  <div id="searchbar" hidden><label class="searchfield"><span data-icon="search"></span><input id="searchInput" placeholder="Cari confession, topik..." autocomplete="off"><button data-action="close-search" class="bare" aria-label="Tutup carian"><span data-icon="x"></span></button></label></div>
+  <div id="content"></div>
+ </main>
+ <aside class="rightbar" id="rightbar"></aside>
+</div>
+<nav class="mobile-nav" id="mobile-nav"></nav>
+<div id="modal-root"></div><div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body></html>
