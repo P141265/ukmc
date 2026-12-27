@@ -36,14 +36,14 @@ const icon=(n)=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(paths[n]||paths.
 const $=(s,root=document)=>root.querySelector(s);
 const safe=(v)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const topics=[
-{id:"campus",label:"Campus Life",emoji:"🎓",color:"#b29bfa",desc:"Kehidupan & pengalaman kampus"},
-{id:"crush",label:"Secret Crush",emoji:"💌",color:"#f49fbd",desc:"Luahan hati & hubungan"},
-{id:"academic",label:"Akademik",emoji:"📚",color:"#9cbcff",desc:"Kelas, assignment & peperiksaan"},
-{id:"food",label:"Makan & Lifestyle",emoji:"🍜",color:"#f2bb7e",desc:"Makanan, aktiviti & gaya hidup"},
-{id:"college",label:"Kolej Kediaman",emoji:"🏠",color:"#87d4c0",desc:"Cerita kehidupan kolej"},
-{id:"events",label:"Campus Events",emoji:"🎉",color:"#a8c6f8",desc:"Festival, kelab & program"},
-{id:"lost",label:"Lost & Found",emoji:"🔎",color:"#f0d18b",desc:"Barangan hilang & dijumpai"},
-{id:"other",label:"Lain-lain",emoji:"💬",color:"#acacd0",desc:"Apa sahaja yang sesuai dikongsi"}
+{id:"campus",label:"Campus Life",emoji:"🎓",color:"#ff8588",desc:"Kehidupan & pengalaman kampus"},
+{id:"crush",label:"Secret Crush",emoji:"💌",color:"#f69ca5",desc:"Luahan hati & hubungan"},
+{id:"academic",label:"Akademik",emoji:"📚",color:"#65d8ef",desc:"Kelas, assignment & peperiksaan"},
+{id:"food",label:"Makan & Lifestyle",emoji:"🍜",color:"#f4ce61",desc:"Makanan, aktiviti & gaya hidup"},
+{id:"college",label:"Kolej Kediaman",emoji:"🏠",color:"#7edbc6",desc:"Cerita kehidupan kolej"},
+{id:"events",label:"Campus Events",emoji:"🎉",color:"#8bd8ee",desc:"Festival, kelab & program"},
+{id:"lost",label:"Lost & Found",emoji:"🔎",color:"#f4d779",desc:"Barangan hilang & dijumpai"},
+{id:"other",label:"Lain-lain",emoji:"💬",color:"#b9bdc0",desc:"Apa sahaja yang sesuai dikongsi"}
 ];
 const topic=(id)=>topics.find(t=>t.id===id)||topics[7];
 const key="ukmc-beta-settings";
@@ -104,7 +104,7 @@ function time(t){let m=Math.max(0,Math.floor((Date.now()-t)/60000));return m<1?"
 function toast(message){const el=$("#toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2800)}
 function note(text){state.activities.unshift({text,created:Date.now()})}
 function hydrate(){document.querySelectorAll("[data-icon]").forEach(el=>el.innerHTML=icon(el.dataset.icon))}
-function updateTheme(){document.body.classList.toggle("light",state.theme==="light");$("#themeLabel").textContent=state.theme==="light"?"Mod gelap":"Mod cerah"}
+function updateTheme(){document.body.classList.toggle("light",state.theme==="light");$("#themeLabel").textContent=state.theme==="light"?"Mod gelap":"Mod cerah";document.querySelector('meta[name="theme-color"]')?.setAttribute?.("content",state.theme==="light"?"#f7f6f3":"#111315")}
 function navRender(){
  $("#desktop-nav").innerHTML=nav.map(([id,i,l])=>'<button class="nav-btn '+(view===id?'active':'')+'" data-view="'+id+'">'+icon(i)+'<span>'+l+'</span></button>').join("");
  $("#mobile-nav").innerHTML=[["home","home","Home"],["trending","flame","Trending"],["compose","plus",""],["explore","compass","Explore"],["profile","user","Profil"]].map(([id,i,l])=>id==="compose"?'<button type="button" class="mobile-compose" data-action="compose" aria-label="Tulis confession">'+icon(i)+'</button>':'<button data-view="'+id+'" class="'+(view===id?'active':'')+'">'+icon(i)+l+'</button>').join("");
