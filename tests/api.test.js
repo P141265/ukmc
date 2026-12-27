@@ -11,8 +11,8 @@ class D1 {
 }
 const fixture=Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/4QBIRXhpZgAATU0AKgAAAAgAAQEOAAIAAAAlAAAAGgAAAABUZXN0IG1ldGFkYXRhIHNob3VsZCBuZXZlciBiZSBzdG9yZWQAAP/bAEMABQMEBAQDBQQEBAUFBQYHDAgHBwcHDwsLCQwRDxISEQ8RERMWHBcTFBoVEREYIRgaHR0fHx8TFyIkIh4kHB4fHv/bAEMBBQUFBwYHDggIDh4UERQeHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHv/AABEIABAAEAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AMGiiiv1s9U//9k=", "base64");
 function environment(open="true"){
- const storage=new Map();
- return {DB:new D1(),SESSION_SECRET:"test-session-key-never-production-use-123456789",ADMIN_PASSWORD:"test-only-password-12345678910",TURNSTILE_SITE_KEY:"test-key",TURNSTILE_SECRET:"test-secret",BETA_OPEN:open,PHOTOS:{async put(k,b){storage.set(k,new Uint8Array(b))},async get(k){return storage.has(k)?{body:storage.get(k)}:null},async delete(k){storage.delete(k)}},storage}
+ return {DB:new D1(),SESSION_SECRET:"test-session-key-never-production-use-123456789",ADMIN_PASSWORD:"test-only-password-12345678910",TURNSTILE_SITE_KEY:"test-key",TURNSTILE_SECRET:"test-secret",BETA_OPEN:open}
+
 }
 class Client{
  constructor(env,ip){this.env=env;this.ip=ip;this.cookies=new Map()}
@@ -45,7 +45,7 @@ test("JPEG sanitizer removes EXIF and refuses appended content",()=>{
  assert.throws(()=>sanitizeJPEG(Buffer.concat([fixture,Buffer.from("extra")])),/tambahan/);
  assert.throws(()=>sanitizeJPEG(new Uint8Array(100)),/JPEG/);
 });
-test("closed beta, moderation, private image, comments, vote and report lifecycle",async()=>{
+test("closed beta, text-only moderation, comments, vote and report lifecycle",async()=>{
  const env=environment("false"),a=new Client(env,"192.0.2.1"),b=new Client(env,"192.0.2.2"),admin=new Client(env,"192.0.2.3");
  let result=await a.json("bootstrap");assert.equal(result.code,200);assert.equal(result.body.canPost,false);assert.equal(result.body.posts.length,0);
  assert.equal((await a.json("posts",confession())).code,503);
@@ -54,13 +54,14 @@ test("closed beta, moderation, private image, comments, vote and report lifecycl
  env.BETA_OPEN="true";
  assert.equal((await a.json("posts",confession("bad"))).code,403);
  assert.equal((await a.json("posts",confession(),{origin:"https://external.example",site:"cross-site"})).code,403);
- const created=await a.json("posts",confession("post",true));assert.equal(created.code,201,JSON.stringify(created.body));const id=created.body.id;
- const own=(await a.json("bootstrap")).body.posts.find(x=>x.id===id);assert.equal(own.status,"pending");assert.equal(own.mine,true);assert.equal(own.photos.length,1);
- const media=own.photos[0];assert.equal((await b.json("bootstrap")).body.posts.length,0);assert.equal((await b.req("media/"+media)).status,404);assert.equal((await a.req("media/"+media)).status,200);
+ assert.equal((await a.json("posts",confession("post",true))).code,415);
+ const created=await a.json("posts",confession("post"));assert.equal(created.code,201,JSON.stringify(created.body));const id=created.body.id;
+ const own=(await a.json("bootstrap")).body.posts.find(x=>x.id===id);assert.equal(own.status,"pending");assert.equal(own.mine,true);assert.equal(own.photos.length,0);
+ assert.equal((await b.json("bootstrap")).body.posts.length,0);assert.equal((await a.req("media/"+crypto.randomUUID())).status,404);
  assert.equal((await b.json("moderate",{action:"approve",id})).code,403);
  assert.equal((await admin.json("moderate",{action:"approve",id})).code,200);
  const shared=(await b.json("bootstrap")).body.posts.find(x=>x.id===id);assert.ok(shared);assert.equal(shared.mine,false);assert.equal(shared.status,"approved");assert.equal("author" in shared,false);
- assert.equal((await b.req("media/"+media)).status,200);
+
  assert.equal((await b.json("comment",{id,text:"Komen ujian",proof:"comment"})).code,200);
  assert.equal((await a.json("comments/"+id)).body.comments.length,0);
  const bcomment=(await b.json("comments/"+id)).body.comments[0];assert.equal(bcomment.status,"pending");
@@ -74,28 +75,27 @@ test("closed beta, moderation, private image, comments, vote and report lifecycl
  assert.equal((await b.json("report",{id,reason:"Kandungan tidak sesuai",detail:"Semak gambar",proof:"report"})).code,200);
  let queue=(await admin.json("bootstrap")).body;assert.equal(queue.reports.length,1);
  assert.equal((await admin.json("moderate",{id:queue.reports[0].id,action:"remove"})).code,200);
- assert.equal((await b.req("media/"+media)).status,404);
+
  assert.equal((await b.json("bootstrap")).body.posts.length,0);
  assert.equal((await admin.json("admin-logout",{})).code,200);
  assert.equal((await admin.json("moderate",{id,action:"approve"})).code,403);
  env.DB.db.close();
 });
 
-test("rejected and removed content disappears from author profile, activities and media without deleting the moderation record",async()=>{
+test("rejected and removed content disappears from author profile and activities without deleting the moderation record",async()=>{
  const env=environment("true"),a=new Client(env,"192.0.2.10"),b=new Client(env,"192.0.2.11"),admin=new Client(env,"192.0.2.12");
  assert.equal((await admin.json("admin-login",{password:env.ADMIN_PASSWORD,proof:"login"})).code,200);
- const rejected=(await a.json("posts",confession("post",true))).body.id;
+ const rejected=(await a.json("posts",confession("post"))).body.id;
  const waiting=(await a.json("posts",confession())).body.id;
  let mine=(await a.json("bootstrap")).body;
- const media=mine.posts.find(p=>p.id===rejected).photos[0];
+
  assert.ok(mine.activities.some(x=>x.text.includes(rejected.slice(0,8))));
  assert.equal((await admin.json("moderate",{action:"reject",id:rejected})).code,200);
  mine=(await a.json("bootstrap")).body;
  assert.ok(!mine.posts.some(p=>p.id===rejected));assert.ok(!mine.activities.some(x=>x.text.includes(rejected.slice(0,8))));
  assert.ok(mine.posts.some(p=>p.id===waiting&&p.status==="pending"));
  assert.ok(mine.activities.some(x=>x.text.includes(waiting.slice(0,8))));
- assert.equal((await a.req("media/"+media)).status,404);
- assert.equal((await admin.req("media/"+media)).status,200);
+
  assert.equal(env.DB.db.prepare("SELECT status FROM posts WHERE id=?").get(rejected).status,"rejected");
  assert.equal((await admin.json("moderate",{action:"approve",id:waiting})).code,200);
  assert.equal((await b.json("comment",{id:waiting,text:"Komen ujian ditolak",proof:"comment"})).code,200);
@@ -181,23 +181,28 @@ test("Safety cases detected, inaccessible to strangers, voluntary sharing and au
  assert.equal((await visitor.json("bootstrap")).body.mySafety.length,0);
  env.DB.db.close()
 });
-test("R2 cap, fail closed, protected case images, and automatic old image cleanup without deleting text",async()=>{
+test("D1 ad-quota cap, lock, private image authorization, and text-only confession without R2",async()=>{
  const env=environment(),visitor=new Client(env,"192.0.2.40"),admin=new Client(env,"192.0.2.41");
  await visitor.json("bootstrap");await admin.json("admin-login",{password:env.ADMIN_PASSWORD,proof:"login"});
- const p=(await visitor.json("posts",confession("post",true))).body.id;
- const p2=(await visitor.json("posts",confession("post",true))).body.id;
- await admin.json("moderate",{action:"approve",id:p});await admin.json("moderate",{action:"approve",id:p2});
- env.DB.db.prepare("UPDATE posts SET created=?").run(Date.now()-60*86400000);
- env.DB.db.prepare("INSERT INTO safety_cases(id,owner,post_id,reason,created,updated) VALUES(?,?,?,?,?,?)").run(crypto.randomUUID(),"test",p2,"synthetic case",Date.now(),Date.now());
- // Simulate high existing reservation usage without allocating GB of memory.
- env.DB.db.prepare("UPDATE storage_control SET bytes=9500000000,cleaning=1").run();
- await admin.json("storage-action",{action:"cleanup"});
- assert.equal(env.DB.db.prepare("SELECT COUNT(*) n FROM media WHERE post_id=?").get(p).n,0);
- assert.equal(env.DB.db.prepare("SELECT COUNT(*) n FROM media WHERE post_id=?").get(p2).n,1);
- assert.ok(env.DB.db.prepare("SELECT id FROM posts WHERE id=?").get(p));
- assert.equal((await visitor.json("posts",confession("post",true))).code,503);
- const state=(await visitor.json("bootstrap")).body;
- assert.equal(state.canPhoto,false);assert.equal(state.posts.find(x=>x.id===p).photosExpired,true);
+ assert.equal(env.PHOTOS,undefined);
+ assert.equal((await visitor.json("bootstrap")).body.canAdPhoto,true);
+ assert.equal((await visitor.json("bootstrap")).body.canPhoto,false);
+ assert.equal((await visitor.json("posts",confession("post",true))).code,415);
+ assert.equal((await upload(visitor,"qr")).code,403);
+ assert.equal((await upload(admin,"qr")).code,200);
+ let data=(await admin.json("bootstrap")).body;const qr=data.companyQR;
+ assert.ok(data.storage.bytes>0);assert.equal(data.storage.provider,"D1");
+ assert.equal((await visitor.req("asset/"+qr)).status,404);
+ const image=await admin.req("asset/"+qr);assert.equal(image.status,200);assert.equal(image.headers.get("Content-Type"),"image/jpeg");
+ assert.deepEqual(new Uint8Array(await image.arrayBuffer()),sanitizeJPEG(fixture));
+ assert.equal((await admin.json("storage-action",{action:"lock"})).code,200);assert.equal((await upload(admin,"qr")).code,503);
+ assert.equal((await admin.json("storage-action",{action:"unlock"})).code,200);
+ // Simulate cap without allocating 25MB. Trigger guards the serialized data length atomically.
+ env.DB.db.prepare("UPDATE ad_image_quota SET bytes=25000000 WHERE id=1").run();
+ assert.equal((await upload(admin,"qr")).code,503);
+ assert.equal((await admin.req("asset/"+qr)).status,200);
+ assert.equal((await visitor.json("bootstrap")).body.canAdPhoto,false);
  assert.equal((await visitor.json("posts",confession())).code,201);
+ assert.equal(env.DB.db.prepare("SELECT COUNT(*) n FROM ad_image_data").get().n,1);
  env.DB.db.close()
 });

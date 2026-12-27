@@ -14,7 +14,7 @@ function boot(hash=""){
  vm.runInContext(source,context);
  return {el,context,window,events};
 }
-test("frontend smoke: bootstrap, simple profile, hidden protected moderator access and photo composer",async()=>{
+test("frontend smoke: bootstrap, simple profile, hidden protected moderator access and text-only composer",async()=>{
  const {el,context,window,events}=boot();
  await vm.runInContext("sync()",context);
  assert.match(el("#content").innerHTML,/Shared post/);assert.doesNotMatch(el("#content").innerHTML,/Bila sedar UKM/);
@@ -27,7 +27,8 @@ test("frontend smoke: bootstrap, simple profile, hidden protected moderator acce
  window.location.hash="#moderasi";events.get("hashchange")();
  assert.match(el("#content").innerHTML,/Log masuk moderator/);assert.doesNotMatch(el("#content").innerHTML,/Confession menunggu/);
  vm.runInContext('setView("home")',context);assert.equal(window.location.hash,"");assert.match(el("#content").innerHTML,/Shared post/);
- const gallery=vm.runInContext('attachmentGallery({id:"xyz",photos:["test"],sensitive:true})',context);assert.match(gallery,/Kandungan sensitif/);
+ assert.doesNotMatch(el("#content").innerHTML,/compose-photo|Tulis confession dengan gambar/);
+ vm.runInContext('state.canPost=true;mountChallenge=()=>{};composer()',context);assert.doesNotMatch(el("#modal-root").innerHTML,/type="file"|Tambah gambar|photoFiles/);assert.match(el("#modal-root").innerHTML,/Confession anda/);
 });
 test("direct moderator bookmark opens protected login, not a public moderator queue",async()=>{
  const {el,context}=boot("#moderasi");await vm.runInContext("sync()",context);
@@ -38,7 +39,8 @@ test("home shows UKMC Ads and support without exposing moderation",async()=>{
  await vm.runInContext("sync()",context);
  assert.match(el("#content").innerHTML,/Advertise with UKMC/);
  assert.match(el("#content").innerHTML,/Ruang sokongan/);
- assert.doesNotMatch(el("#content").innerHTML,/Storage Manager|Safety Centre|Ads Manager/);
+ assert.doesNotMatch(el("#content").innerHTML,/Storage Manager|Safety Centre|Ads Manager|compose-photo/);
+ const upload=vm.runInContext('state.canAdPhoto=true;uploadForm("poster","test")',context);assert.match(upload,/type="file"/);assert.doesNotMatch(upload,/disabled/);
  vm.runInContext('state.ads=[{id:"test",title:"Advertiser test",brand:"Example brand",description:"Sponsored content",placement:"feed"}];render()',context);
  assert.match(el("#content").innerHTML,/SPONSORED/);
 });

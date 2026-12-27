@@ -1,4 +1,4 @@
-import {ensureModules,moduleBootstrap,moduleRoute,caseStatement,guardedPut,guardedGet,deleteObject,storageStatus} from "../../lib/modules.js";
+import {ensureModules,moduleBootstrap,moduleRoute,caseStatement,adStorageStatus} from "../../lib/modules.js";
 /** UKMC — Cloudflare Pages Function. All writes and moderation are authorized server-side. */
 const enc=new TextEncoder(), DAY=86400000;
 const cats=new Set(["campus","crush","academic","food","college","events","lost","other"]);
@@ -68,7 +68,7 @@ async function challenge(env,req,proof,action){
  const checked=await result.json();assert(checked.success&&checked.hostname===new URL(req.url).hostname&&checked.action===action,"Pengesahan gagal. Cuba lagi.",403);
 }
 function validatePost(v,hasPhotos){
- let title=str(v.title||"",120),bodyText=str(v.body||"",1500),cat=v.cat;assert(cats.has(cat),"Pilih topik yang sah.");assert(bodyText.length>=10||hasPhotos,"Confession minimum 10 aksara, atau tambah gambar.");assert(v.agree===true,"Persetujuan garis panduan diperlukan.");
+ let title=str(v.title||"",120),bodyText=str(v.body||"",1500),cat=v.cat;assert(cats.has(cat),"Pilih topik yang sah.");assert(bodyText.length>=10,"Confession minimum 10 aksara.");assert(v.agree===true,"Persetujuan garis panduan diperlukan.");
  let poll=null;if(v.poll!==null&&v.poll!==undefined){assert(Array.isArray(v.poll)&&v.poll.length>=2&&v.poll.length<=3,"Undian mesti ada 2–3 pilihan.");poll=v.poll.map(x=>str(x,70));assert(poll.every(Boolean)&&new Set(poll.map(x=>x.toLowerCase())).size===poll.length,"Pilihan undian mesti berbeza.")}
  assert(!privateText([title,bodyText,...(poll||[])].join(" ")),"Jangan sertakan nombor telefon, e-mel atau nombor pengenalan.");
  return {title,bodyText,cat,poll,sensitive:v.sensitive===true?1:0}
@@ -96,7 +96,7 @@ const postColumns=`p.id,p.cat,p.title,p.body,p.poll,p.sensitive,p.status,p.creat
  EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.author=?) liked,
  EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.author=?) saved,
  (SELECT choice FROM votes v WHERE v.post_id=p.id AND v.author=?) vote,
- (SELECT json_group_array(id) FROM (SELECT id FROM media m WHERE m.post_id=p.id ORDER BY position)) photos, EXISTS(SELECT 1 FROM media_expired me WHERE me.post_id=p.id) photos_expired,
+ '[]' photos,0 photos_expired,
  (SELECT json_group_array(json_object('choice',choice,'n',n)) FROM (SELECT choice,count(*) n FROM votes v WHERE v.post_id=p.id GROUP BY choice)) vote_counts`;
 async function postList(db,id,where,args=[],limit=60){
  return rows(by(db,"SELECT "+postColumns+" FROM posts p WHERE "+where+" ORDER BY p.created DESC LIMIT ?",id,id,id,id,...args,limit))
@@ -125,35 +125,28 @@ async function bootstrap(env,sess){
  const mineComments=await rows(by(db,"SELECT c.post_id,c.status,c.created FROM comments c JOIN posts p ON p.id=c.post_id WHERE c.author=? AND c.status IN ('pending','approved') AND p.status='approved' ORDER BY c.created DESC LIMIT 25",id));
  const mineReports=await rows(by(db,"SELECT post_id,status,created FROM reports WHERE author=? ORDER BY created DESC LIMIT 25",id));
  const activities=[...Array.from(map.values()).filter(p=>p.mine&&(p.status==="pending"||p.status==="approved")).map(p=>({text:"Confession #"+p.id.slice(0,8)+" · "+p.status,created:p.created})),...mineComments.map(c=>({text:"Komen #"+c.post_id.slice(0,8)+" · "+c.status,created:c.created})),...mineReports.map(r=>({text:"Laporan #"+r.post_id.slice(0,8)+" · "+r.status,created:r.created}))].sort((a,b)=>b.created-a.created);
- const modules=await moduleBootstrap(env,sess);const storage=await storageStatus(env);
- return {...modules,posts:[...map.values()],likes,bookmarks,votes,activities,reports,admin:sess.admin,siteKey:env.TURNSTILE_SITE_KEY||"",canPost:gateReady(env)&&(env.BETA_OPEN==="true"||sess.admin),adminConfigured:gateReady(env)&&typeof env.ADMIN_PASSWORD==="string"&&env.ADMIN_PASSWORD.length>=20,canPhoto:!!env.PHOTOS&&!storage.locked&&!storage.cleaning&&storage.bytes<storage.cap}
+ const modules=await moduleBootstrap(env,sess);const storage=await adStorageStatus(env);
+ return {...modules,posts:[...map.values()],likes,bookmarks,votes,activities,reports,admin:sess.admin,siteKey:env.TURNSTILE_SITE_KEY||"",canPost:gateReady(env)&&(env.BETA_OPEN==="true"||sess.admin),adminConfigured:gateReady(env)&&typeof env.ADMIN_PASSWORD==="string"&&env.ADMIN_PASSWORD.length>=20,canPhoto:false,canAdPhoto:!storage.locked&&storage.bytes<storage.cap}
 }
 async function readable(env,id,sess){assert(validID(id),"Confession tidak sah.");const p=await by(env.DB,"SELECT * FROM posts WHERE id=?",id).first();assert(p&&(p.status==="approved"||(p.status==="pending"&&p.author===sess.id)||sess.admin),"Confession tidak tersedia.",404);return p}
 async function publicPost(env,id,sess){const p=await readable(env,id,sess);assert(p.status==="approved","Confession belum diluluskan.",403);return p}
 async function createPost(req,env,sess){
  await rate(env,req,sess,"post",6,DAY,20);
  assert(req.headers.get("Content-Type")?.startsWith("multipart/form-data;"),"Format penghantaran tidak sah.",415);
- const b=await limitedBody(req,3500000);let f;try{f=await new Response(b,{headers:{"Content-Type":req.headers.get("Content-Type")}}).formData()}catch{throw new HTTPError("Fail tidak dapat dibaca.")}
+ const b=await limitedBody(req,30000);let f;try{f=await new Response(b,{headers:{"Content-Type":req.headers.get("Content-Type")}}).formData()}catch{throw new HTTPError("Fail tidak dapat dibaca.")}
  let v;try{v=JSON.parse(f.get("data"))}catch{throw new HTTPError("Data tidak sah.")}
  assert(v&&typeof v==="object","Data tidak sah.");await challenge(env,req,v.proof,"post");
- const files=f.getAll("photos");assert(files.length<=4,"Maksimum empat gambar.");assert(!files.length||env.PHOTOS,"Penyimpanan gambar belum diaktifkan.",503);
- const content=validatePost(v,files.length>0),images=[];
- for(const file of files){assert(file instanceof Blob&&file.type==="image/jpeg"&&file.size<=800000,"Fail JPEG tidak sah atau terlalu besar.");images.push({id:uid(),bytes:sanitizeJPEG(await file.arrayBuffer())})}
- const id=uid(),now=Date.now(),keys=[];
- try{
-  for(const img of images){await guardedPut(env,img.id,img.bytes,assert);keys.push(img.id)}
-  await env.DB.batch([by(env.DB,"INSERT INTO posts(id,author,cat,title,body,poll,sensitive,status,created,updated) VALUES(?,?,?,?,?,?,?,'pending',?,?)",id,sess.id,content.cat,content.title,content.bodyText,content.poll?JSON.stringify(content.poll):null,content.sensitive,now,now),...images.map((img,i)=>by(env.DB,"INSERT INTO media(id,post_id,position,bytes) VALUES(?,?,?,?)",img.id,id,i,img.bytes.length)),...caseStatement(env.DB,sess.id,id,content.title+" "+content.bodyText)])
- }catch(e){await Promise.allSettled(keys.map(k=>deleteObject(env,k)));throw e}
+ assert([...f.entries()].every(([k,val])=>k==="data"&&typeof val==="string"),"Confession biasa hanya menerima teks; lampiran gambar hanya untuk UKMC Ads.",415);
+ const content=validatePost(v,false),id=uid(),now=Date.now();
+ await env.DB.batch([by(env.DB,"INSERT INTO posts(id,author,cat,title,body,poll,sensitive,status,created,updated) VALUES(?,?,?,?,?,?,0,'pending',?,?)",id,sess.id,content.cat,content.title,content.bodyText,content.poll?JSON.stringify(content.poll):null,now,now),...caseStatement(env.DB,sess.id,id,content.title+" "+content.bodyText)]);
+
  return json({id,status:"pending"},201)
 }
 async function route(req,env,sess,parts){
  const [action,id]=parts,db=env.DB,method=req.method;
  if(/^(ads-|safety-|storage-|asset$)/.test(action)){const r=await moduleRoute(req,env,sess,parts,{assert,str,json,body,sameOrigin,rate,challenge,hmac,limitedBody,sanitizeJPEG});if(r)return r;return json({error:"Laluan tidak tersedia."},404)}
  if(method==="GET"&&action==="bootstrap")return json(await bootstrap(env,sess));
- if(method==="GET"&&action==="media"){
-  assert(validID(id),"Gambar tidak tersedia.",404);const media=await by(db,"SELECT post_id FROM media WHERE id=?",id).first();assert(media&&env.PHOTOS,"Gambar tidak tersedia.",404);await readable(env,media.post_id,sess);const object=await guardedGet(env,id,assert);assert(object,"Gambar tidak tersedia.",404);
-  return new Response(object.body,{headers:{"Content-Type":"image/jpeg","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Cross-Origin-Resource-Policy":"same-origin"}})
- }
+ if(method==="GET"&&action==="media")return json({error:"Gambar confession tidak tersedia. UKMC menerima confession teks sahaja."},404);
  if(method==="GET"&&action==="comments"){
   await publicPost(env,id,sess);return json({comments:await rows(by(db,"SELECT id,text,status,created FROM comments WHERE post_id=? AND (status='approved' OR (author=? AND status='pending')) ORDER BY created DESC LIMIT 60",id,sess.id))})
  }
