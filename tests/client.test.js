@@ -10,5 +10,6 @@ test("frontend smoke: bootstrap, approved feed, restricted moderator entry and p
  await vm.runInContext("sync()",context);
  assert.match(el("#content").innerHTML,/Shared post/);assert.doesNotMatch(el("#content").innerHTML,/Bila sedar UKM/);
  vm.runInContext('setView("admin")',context);assert.match(el("#content").innerHTML,/Log masuk moderator/);assert.doesNotMatch(el("#content").innerHTML,/Confession menunggu/);
+ vm.runInContext('state.posts.push({id:"reject-id",status:"rejected",mine:true,body:"KANDUNGAN-TERTOLAK"},{id:"remove-id",status:"removed",mine:true,body:"KANDUNGAN-DIKELUARKAN"});view="profile";render()',context);assert.doesNotMatch(el("#content").innerHTML,/KANDUNGAN-TERTOLAK|KANDUNGAN-DIKELUARKAN|Ditolak|Dikeluarkan/);
  const gallery=vm.runInContext('attachmentGallery({id:"xyz",photos:["test"],sensitive:true})',context);assert.match(gallery,/Kandungan sensitif/);
 });

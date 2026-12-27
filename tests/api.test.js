@@ -80,6 +80,45 @@ test("closed beta, moderation, private image, comments, vote and report lifecycl
  assert.equal((await admin.json("moderate",{id,action:"approve"})).code,403);
  env.DB.db.close();
 });
+
+test("rejected and removed content disappears from author profile, activities and media without deleting the moderation record",async()=>{
+ const env=environment("true"),a=new Client(env,"192.0.2.10"),b=new Client(env,"192.0.2.11"),admin=new Client(env,"192.0.2.12");
+ assert.equal((await admin.json("admin-login",{password:env.ADMIN_PASSWORD,proof:"login"})).code,200);
+ const rejected=(await a.json("posts",confession("post",true))).body.id;
+ const waiting=(await a.json("posts",confession())).body.id;
+ let mine=(await a.json("bootstrap")).body;
+ const media=mine.posts.find(p=>p.id===rejected).photos[0];
+ assert.ok(mine.activities.some(x=>x.text.includes(rejected.slice(0,8))));
+ assert.equal((await admin.json("moderate",{action:"reject",id:rejected})).code,200);
+ mine=(await a.json("bootstrap")).body;
+ assert.ok(!mine.posts.some(p=>p.id===rejected));assert.ok(!mine.activities.some(x=>x.text.includes(rejected.slice(0,8))));
+ assert.ok(mine.posts.some(p=>p.id===waiting&&p.status==="pending"));
+ assert.ok(mine.activities.some(x=>x.text.includes(waiting.slice(0,8))));
+ assert.equal((await a.req("media/"+media)).status,404);
+ assert.equal((await admin.req("media/"+media)).status,200);
+ assert.equal(env.DB.db.prepare("SELECT status FROM posts WHERE id=?").get(rejected).status,"rejected");
+ assert.equal((await admin.json("moderate",{action:"approve",id:waiting})).code,200);
+ assert.equal((await b.json("comment",{id:waiting,text:"Komen ujian ditolak",proof:"comment"})).code,200);
+ const c=(await b.json("comments/"+waiting)).body.comments[0];
+ assert.equal(c.status,"pending");
+ assert.ok((await b.json("bootstrap")).body.activities.some(x=>x.text.includes("Komen #"+waiting.slice(0,8))));
+ assert.equal((await admin.json("moderate",{action:"reject-comment",id:waiting,comment:c.id})).code,200);
+ assert.equal((await b.json("comments/"+waiting)).body.comments.length,0);
+ assert.ok(!(await b.json("bootstrap")).body.activities.some(x=>x.text.includes("Komen #"+waiting.slice(0,8))));
+ assert.equal(env.DB.db.prepare("SELECT status FROM comments WHERE id=?").get(c.id).status,"rejected");
+ assert.equal((await b.json("comment",{id:waiting,text:"Komen ujian diluluskan",proof:"comment"})).code,200);
+ const approved=(await b.json("comments/"+waiting)).body.comments[0];
+ assert.equal((await admin.json("moderate",{action:"approve-comment",id:waiting,comment:approved.id})).code,200);
+ assert.ok((await b.json("bootstrap")).body.activities.some(x=>x.text.includes("Komen #"+waiting.slice(0,8))));
+ assert.equal((await b.json("report",{id:waiting,reason:"Kandungan tidak sesuai",detail:"Ujian",proof:"report"})).code,200);
+ const report=(await admin.json("bootstrap")).body.reports[0];
+ assert.equal((await admin.json("moderate",{action:"remove",id:report.id})).code,200);
+ mine=(await a.json("bootstrap")).body;assert.equal(mine.posts.length,0);assert.equal(mine.activities.length,0);
+ const visitor=(await b.json("bootstrap")).body;assert.ok(!visitor.activities.some(x=>x.text.startsWith("Komen #")));assert.ok(visitor.activities.some(x=>x.text.startsWith("Laporan #")));
+ assert.equal(env.DB.db.prepare("SELECT status FROM posts WHERE id=?").get(waiting).status,"removed");
+ env.DB.db.close();
+});
+
 test("configuration missing fails closed",async()=>{
  const client=new Client({},"192.0.2.4");assert.equal((await client.json("bootstrap")).code,503);
 });

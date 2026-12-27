@@ -107,7 +107,7 @@ function postPayload(r,likes,bookmarks,votes){
 }
 async function bootstrap(env,sess){
  const db=env.DB,id=sess.id;
- const lists=await Promise.all([postList(db,id,"p.status='approved'",[],60),postList(db,id,"p.author=?",[id],25),postList(db,id,"p.status='approved' AND EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.author=?)",[id],25)]);
+ const lists=await Promise.all([postList(db,id,"p.status='approved'",[],60),postList(db,id,"p.author=? AND p.status IN ('pending','approved')",[id],25),postList(db,id,"p.status='approved' AND EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.author=?)",[id],25)]);
  const likes={},bookmarks={},votes={},map=new Map();
  let reports=[],pendingComments=[];
  if(sess.admin){
@@ -121,12 +121,12 @@ async function bootstrap(env,sess){
  }
  for(const list of lists)for(const r of list)if(!map.has(r.id))map.set(r.id,postPayload(r,likes,bookmarks,votes));
  for(const c of pendingComments){const p=map.get(c.post);if(p)p.comments.push({id:c.id,text:c.text,status:c.status,created:c.created})}
- const mineComments=await rows(by(db,"SELECT post_id,status,created FROM comments WHERE author=? ORDER BY created DESC LIMIT 25",id));
+ const mineComments=await rows(by(db,"SELECT c.post_id,c.status,c.created FROM comments c JOIN posts p ON p.id=c.post_id WHERE c.author=? AND c.status IN ('pending','approved') AND p.status='approved' ORDER BY c.created DESC LIMIT 25",id));
  const mineReports=await rows(by(db,"SELECT post_id,status,created FROM reports WHERE author=? ORDER BY created DESC LIMIT 25",id));
- const activities=[...Array.from(map.values()).filter(p=>p.mine).map(p=>({text:"Confession #"+p.id.slice(0,8)+" · "+p.status,created:p.created})),...mineComments.map(c=>({text:"Komen #"+c.post_id.slice(0,8)+" · "+c.status,created:c.created})),...mineReports.map(r=>({text:"Laporan #"+r.post_id.slice(0,8)+" · "+r.status,created:r.created}))].sort((a,b)=>b.created-a.created);
+ const activities=[...Array.from(map.values()).filter(p=>p.mine&&(p.status==="pending"||p.status==="approved")).map(p=>({text:"Confession #"+p.id.slice(0,8)+" · "+p.status,created:p.created})),...mineComments.map(c=>({text:"Komen #"+c.post_id.slice(0,8)+" · "+c.status,created:c.created})),...mineReports.map(r=>({text:"Laporan #"+r.post_id.slice(0,8)+" · "+r.status,created:r.created}))].sort((a,b)=>b.created-a.created);
  return {posts:[...map.values()],likes,bookmarks,votes,activities,reports,admin:sess.admin,siteKey:env.TURNSTILE_SITE_KEY||"",canPost:gateReady(env)&&(env.BETA_OPEN==="true"||sess.admin),adminConfigured:gateReady(env)&&typeof env.ADMIN_PASSWORD==="string"&&env.ADMIN_PASSWORD.length>=20,canPhoto:!!env.PHOTOS}
 }
-async function readable(env,id,sess){assert(validID(id),"Confession tidak sah.");const p=await by(env.DB,"SELECT * FROM posts WHERE id=?",id).first();assert(p&&(p.status==="approved"||p.author===sess.id||sess.admin),"Confession tidak tersedia.",404);return p}
+async function readable(env,id,sess){assert(validID(id),"Confession tidak sah.");const p=await by(env.DB,"SELECT * FROM posts WHERE id=?",id).first();assert(p&&(p.status==="approved"||(p.status==="pending"&&p.author===sess.id)||sess.admin),"Confession tidak tersedia.",404);return p}
 async function publicPost(env,id,sess){const p=await readable(env,id,sess);assert(p.status==="approved","Confession belum diluluskan.",403);return p}
 async function createPost(req,env,sess){
  await rate(env,req,sess,"post",6,DAY,20);
