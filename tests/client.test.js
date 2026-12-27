@@ -44,3 +44,9 @@ test("home shows UKMC Ads and support without exposing moderation",async()=>{
  vm.runInContext('state.ads=[{id:"test",title:"Advertiser test",brand:"Example brand",description:"Sponsored content",placement:"feed"}];render()',context);
  assert.match(el("#content").innerHTML,/SPONSORED/);
 });
+test("initial ad application contains optional poster input, while confession composer remains text-only",async()=>{
+ const {el,context}=boot();await vm.runInContext("sync()",context);
+ vm.runInContext('state.canAdPhoto=true;state.packages=[{id:"featured",name:"Featured Banner",price:3000,days:7}];mountChallenge=()=>{};adApply("featured")',context);
+ const form=el("#modal-root").innerHTML;assert.match(form,/Poster iklan \(pilihan\)/);assert.match(form,/name="poster" type="file"/);assert.match(form,/Hantar permohonan/);
+ vm.runInContext('state.canPost=true;composer()',context);assert.doesNotMatch(el("#modal-root").innerHTML,/type="file"/)
+});

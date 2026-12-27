@@ -206,3 +206,26 @@ test("D1 ad-quota cap, lock, private image authorization, and text-only confessi
  assert.equal(env.DB.db.prepare("SELECT COUNT(*) n FROM ad_image_data").get().n,1);
  env.DB.db.close()
 });
+
+test("advertiser submits poster with initial application; private, atomic, and capped",async()=>{
+ const env=environment(),visitor=new Client(env,"192.0.2.50"),other=new Client(env,"192.0.2.51"),admin=new Client(env,"192.0.2.52");
+ await visitor.json("bootstrap");await other.json("bootstrap");await admin.json("admin-login",{password:env.ADMIN_PASSWORD,proof:"login"});
+ const make=(bytes)=>{let fd=new FormData();fd.append("data",JSON.stringify({package:"featured",title:"Synthetic initial request",brand:"Example Brand",description:"Sample description",agree:true,proof:"ads"}));fd.append("poster",new Blob([bytes],{type:"image/jpeg"}),"poster.jpg");return fd};
+ const result=await visitor.json("ads-create",make(fixture));assert.equal(result.code,201,JSON.stringify(result.body));
+ assert.equal(result.body.posterAttached,true);
+ const {id}=result.body,ad=(await visitor.json("ads-chat/"+id)).body;
+ assert.ok(ad.ad.poster);assert.ok(ad.messages.some(x=>x.asset===ad.ad.poster));
+ assert.equal((await visitor.req("asset/"+ad.ad.poster)).status,200);
+ assert.equal((await admin.req("asset/"+ad.ad.poster)).status,200);
+ assert.equal((await other.req("asset/"+ad.ad.poster)).status,404);
+ assert.equal((await other.json("bootstrap")).body.ads.length,0);
+ assert.equal((await upload(visitor,"poster",id)).code,409);
+ const bad=await visitor.json("ads-create",make(new Uint8Array(50)));assert.equal(bad.code,400);
+ assert.equal(env.DB.db.prepare("SELECT count(*) n FROM ads").get().n,1);
+ assert.equal(env.DB.db.prepare("SELECT count(*) n FROM ad_image_data").get().n,1);
+ env.DB.db.prepare("UPDATE ad_image_quota SET bytes=25000000 WHERE id=1").run();
+ const full=await visitor.json("ads-create",make(fixture));assert.equal(full.code,503);
+ assert.equal(env.DB.db.prepare("SELECT count(*) n FROM ads").get().n,1);
+ assert.equal(env.DB.db.prepare("SELECT count(*) n FROM ad_image_data").get().n,1);
+ env.DB.db.close()
+});

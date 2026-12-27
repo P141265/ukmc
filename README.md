@@ -1,4 +1,4 @@
-# UKMC — UKM Confessions 3.1 beta
+# UKMC — UKM Confessions 3.1.1 beta
 
 Production: `https://ukmc-5m1.pages.dev/`. Cloudflare Pages + existing D1 database `ukmc-db`. **Confession biasa adalah teks sahaja. R2 tidak diperlukan atau diaktifkan.**
 
@@ -17,7 +17,7 @@ Production: `https://ukmc-5m1.pages.dev/`. Cloudflare Pages + existing D1 databa
 - Anonymous session uses signed cookies. Server-side permissions and rate limits; rotating hash for IP rate limiting only, no new raw-IP tracking.
 
 ## UKMC Ads
-- Secure per-ticket private chat (session plus recoverable ID/access code), poster, QR company bank and receipt/reference. Admin uploads company QR using Settings. Payment is verified manually against the actual bank transaction; there is no payment gateway. No personal WhatsApp number is required.
+- Secure per-ticket private chat (session plus recoverable ID/access code), poster, QR company bank and receipt/reference. An optional poster can be selected in the initial ad form and is saved atomically with the ad request; the chat remains available for later attachment if omitted. Admin uploads company QR using Settings. Payment is verified manually against the actual bank transaction; there is no payment gateway. No personal WhatsApp number is required.
 - Initial editable packages: RM15/3-day sponsored post, RM30/7-day banner, RM60/14-day campaign. Server prevents overlapping placements. Approve, confirm payment, schedule and terminate from Ads Manager. Only an approved, scheduled, paid advert can publish its poster. Receipts and QR remain private.
 - JPEG/PNG/WebP files selected in ads chat are re-encoded as JPEG, metadata stripped. Max 1080px and 600KB per image (poster target 200KB; receipts and QR allow 600KB for legibility). Verify QR scan yourself before requesting payment.
 - Ads image data is stored as base64 text in dedicated D1 rows, with database triggers enforcing an atomic **25MB encoded-data cap** (including base64 overhead). Alerts at 20 MB and 23 MB; upload stops at the cap or admin lock. Existing receipts, QR and messages remain accessible; no automatic permanent deletion of payment evidence. App quota is not full D1 database usage. Keep account Free and monitor D1/Workers daily quotas and total storage.
