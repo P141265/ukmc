@@ -27,3 +27,19 @@ body.light .cat{color:#6549ad}body.light .post-head .avatar{color:#7547ec!import
 @media(max-width:380px){.composer-image{width:34px;height:37px}.composer .primary{min-height:37px}.composer{gap:6px}.composer-prompt{font-size:13px}.sensitive-cover small{font-size:11px}.viewer-controls .secondary{padding:6px 9px}}
 #photoFiles[hidden],#sensitiveRow[hidden]{display:none}.photo-grid.blurred{min-height:165px}.draft-thumb button:disabled{opacity:.5}
 .challenge{padding:9px 0;margin-top:10px}.challenge-widget{min-height:65px;max-width:100%;overflow:hidden}.challenge .error{margin-top:5px}.photo-missing .photo-placeholder small::after{content:" tidak tersedia"}
+
+/* UKMC Ads and private modules */
+.sponsor-invite,.sponsor-card{margin:0 0 12px;display:grid;gap:10px}
+.sponsor-invite{background:linear-gradient(135deg,var(--panel),var(--accentsoft));border:1px solid var(--border)}
+.ad-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+.sponsor-invite h2,.sponsor-card h2{font-size:22px;line-height:1.2;letter-spacing:-.5px}.sponsor-invite p,.sponsor-card p{color:var(--muted)}
+.sponsor-invite .primary,.sponsor-card .primary{justify-self:start;width:auto;max-width:100%}
+.community-links{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin:0 0 12px;flex-wrap:wrap}.community-links button{font-size:12px}
+.module-stack{display:grid;gap:9px;margin:12px 0}.module-stack .section-card{margin:0;display:grid;gap:8px}
+.module-row{width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px;padding:15px 12px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.module-row small,.chat-bubble small{display:block;color:var(--muted);font-size:12px;margin-top:3px}.module-row:hover{background:var(--panel2)}
+.module_chat{display:flex;flex-direction:column;gap:10px;max-height:350px;overflow:auto;padding:8px 0}.chat-bubble{padding:12px;border-radius:14px;max-width:92%;background:var(--panel2);overflow-wrap:anywhere;white-space:pre-wrap}.chat-visitor{align-self:flex-end;background:var(--accentsoft)}.chat-admin{align-self:flex-start}
+.ad-asset{width:auto;max-width:100%;max-height:400px;object-fit:contain;display:block;border-radius:10px;margin:8px 0}.sponsor-card .ad-asset{width:100%;max-height:250px;object-fit:contain;background:var(--panel2)}
+.admin-module-nav{display:flex;gap:6px;overflow:auto;padding:12px 0;margin:8px 0;scrollbar-width:thin}.admin-module-nav .chip{white-space:nowrap}.admin-stats button{text-align:left}.storage-meter{height:12px;background:var(--panel2);border-radius:12px;overflow:hidden;margin:12px 0}.storage-meter i{height:100%;display:block;background:linear-gradient(90deg,#43c88e,#a887f4,#f79b62)}.storage-summary{margin:12px 0}
+.consent{display:flex!important;align-items:flex-start;gap:8px;line-height:1.45}.consent input{width:auto!important;flex-shrink:0;margin-top:4px}.packageForm{margin:12px 0}.module-row+.module-row{margin-top:2px}
+@media(max-width:600px){.sponsor-invite h2,.sponsor-card h2{font-size:19px}.admin-module-nav{padding-bottom:10px}.community-links{justify-content:space-between}.sponsor-invite,.sponsor-card{padding:15px}}

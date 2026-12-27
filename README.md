@@ -5,7 +5,7 @@
 Versi beta ini memindahkan fungsi daripada prototaip pelayar ke Cloudflare Pages Functions, D1 dan, apabila dibenarkan, R2. Reka bentuk asal dikekalkan. Repositori ini tidak mengandungi akaun, token, kunci rahsia, atau data daripada prototaip.
 
 ## 1. GitHub
-1. Repositori `P141265/ukmc` telah dipilih sebagai **public** dengan persetujuan pemilik. Jangan masukkan sebarang data pengguna, rahsia atau kata laluan.
+1. Cipta repositori **private** bernama `ukmc` pada akaun pemilik.
 2. Ekstrak ZIP dan muat naik **kandungan dalam folder** projek (bukan fail ZIP). Pastikan `public/`, `functions/`, `schema.sql` dan `package.json` berada pada root repositori, branch `main`.
 3. Jangan commit kata laluan, token, .env atau fail rahsia.
 
@@ -38,7 +38,7 @@ Cipta widget Turnstile untuk hostname sebenar `ukmc.pages.dev` sahaja. Ambil Sit
 Jangan hantar nilai rahsia dalam chat, repositori atau screenshot. Konfigurasi env untuk Production dan Preview dibuat berasingan. Gunakan database dan bucket ujian berasingan bagi preview. Redeploy selepas binding dan secrets ditetapkan.
 
 ## 6. Pengesahan sebelum pelancaran
-- Log masuk sebagai admin melalui pautan khas moderator yang diberikan kepada pemilik; menu moderasi tidak dipaparkan dalam navigasi awam.
+- Log masuk dari menu Moderasi sebagai admin.
 - Admin boleh menguji penghantaran sementara BETA_OPEN=false. Pastikan Turnstile menerima hostname, metadata JPEG dibuang, dan gambar tidak tersedia kepada pengguna lain sebelum diluluskan.
 - Buka tetingkap private/incognito lain sebagai pelawat; semak status pending, interaksi, kelulusan komen, laporan dan nyahsiar serta bahawa moderator tidak boleh diakses tanpa log masuk. Jangan guna gambar atau data orang sebenar untuk ujian.
 - Semak penggunaan D1/Functions/R2 dan had pelan. Pastikan moderator dan garis panduan operasi tersedia.
@@ -68,3 +68,12 @@ Dokumentasi Cloudflare:
 - https://developers.cloudflare.com/pages/functions/routing/
 - https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
 - https://developers.cloudflare.com/r2/pricing/
+
+## UKMC 3.0 — modul tambahan (2026-12-27)
+- Production kekal pada domain Pages sedia ada. Modul menjalankan migrasi D1 tambahan secara idempotent (tiada pemadaman jadual atau confession lama). Jangan gunakan database produksi untuk ujian preview.
+- Profil Anonymous: hanya simpanan, tema dan garis panduan. Panel admin dibuka dengan bookmark khas pemilik; autentikasi admin lama masih diperlukan.
+- Safety Centre: tanda risiko secara heuristik berdasarkan kata kunci Melayu/Inggeris, semakan manual serta chat peribadi berdasarkan sesi. Lokasi GPS hanya diminta jika pengguna memilih persetujuan dan menekan butang GPS; hanya dihantar bersama mesej setelah pengguna menghantarnya. Tiada raw IP atau fingerprint peranti baharu. Ini bukan perkhidmatan kecemasan; amaran muncul dalam dashboard admin, bukan push/SMS atau pemantauan 24 jam. Sediakan SOP rujukan manusia dan polisi retensi sebelum menganggapnya perkhidmatan dilindungi.
+- UKMC Ads: tiga pakej awal yang boleh disunting (RM30/7 hari, RM15/3 hari, RM60/14 hari). Permohonan, akses menggunakan ID dan kod rawak yang di-hash, chat, poster, QR syarikat, bukti/rujukan bayaran dan kelulusan admin. Admin membuka Settings untuk memuat naik QR syarikat. Pengiklan perlu menyimpan kod akses. Semak transaksi sebenar sebelum klik pengesahan; tiada payment gateway, tiada pengesahan bank automatik. Iklan hanya disiarkan antara tarikh mula/tamat. Metrik paparan/klik ialah anggaran unik harian sesi, bukan bilangan pengguna sebenar.
+- R2: bucket private Standard `ukmc-photos` hanya melalui binding `PHOTOS`. Tiada upload sehingga binding aktif. Gambar confession diproses maksimum 1080 px, sasaran 200KB, hard max 800KB; QR dan bukti bayaran menggunakan had 800KB bagi kebolehbacaan. Metadata JPEG APP/COM dibuang. Objek private diperiksa akses server-side. R2 memerlukan konfigurasi bil dan persetujuan untuk caj lebihan daripada pemilik; dashboard storan hanya memantau UKMC, bukan akaun Cloudflare keseluruhan.
+- Saiz R2 diperuntukkan secara atomik sebelum upload. Had 9.5 GB, amaran 8/9 GB, hentikan upload jika penuh/lock. Auto cleanup dalam batch kecil ketika trafik/percubaan upload atau admin meneruskan cleanup, hingga sasaran 7GB; hanya gambar confession diluluskan lebih 30 hari atau ditolak/dikeluarkan lebih 7 hari, dan bukan kes keselamatan aktif. Teks dan data interaksi tidak dipadamkan. QR, poster iklan dan bukti bayaran tidak dipadamkan oleh cleanup ini. Jika tiada calon layak, upload kekal disekat. Penggunaan harian Class A 3,000/Class B 15,000; bulanan 800,000/8,000,000, tertakluk had dan penggunaan akaun sebenar. Pemadaman storan bukan reset bil. Semak kuota D1/Workers dan R2 secara berkala.
+- Semua modul diuji dengan adapter D1/SQLite, R2 simulasi dan Turnstile simulasi. Uji di production dengan poster/QR ujian yang tidak menerima pembayaran; uji imbasan QR sebenar secara berasingan sebelum pengiklan membayar. Polisi retention resit dan kes tertutup masih perlu ditentukan pemilik.

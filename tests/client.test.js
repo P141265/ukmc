@@ -33,3 +33,12 @@ test("direct moderator bookmark opens protected login, not a public moderator qu
  const {el,context}=boot("#moderasi");await vm.runInContext("sync()",context);
  assert.match(el("#content").innerHTML,/Log masuk moderator/);assert.doesNotMatch(el("#content").innerHTML,/Confession menunggu/);
 });
+test("home shows UKMC Ads and support without exposing moderation",async()=>{
+ const {el,context}=boot();
+ await vm.runInContext("sync()",context);
+ assert.match(el("#content").innerHTML,/Advertise with UKMC/);
+ assert.match(el("#content").innerHTML,/Ruang sokongan/);
+ assert.doesNotMatch(el("#content").innerHTML,/Storage Manager|Safety Centre|Ads Manager/);
+ vm.runInContext('state.ads=[{id:"test",title:"Advertiser test",brand:"Example brand",description:"Sponsored content",placement:"feed"}];render()',context);
+ assert.match(el("#content").innerHTML,/SPONSORED/);
+});

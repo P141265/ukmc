@@ -1,3 +1,4 @@
+import {ensureModules,moduleBootstrap,moduleRoute,caseStatement,guardedPut,guardedGet,deleteObject,storageStatus} from "../../lib/modules.js";
 /** UKMC — Cloudflare Pages Function. All writes and moderation are authorized server-side. */
 const enc=new TextEncoder(), DAY=86400000;
 const cats=new Set(["campus","crush","academic","food","college","events","lost","other"]);
@@ -80,7 +81,7 @@ export function sanitizeJPEG(input){
   const start=i;assert(a[i++]===255,"JPEG tidak sah.");while(a[i]===255)i++;const marker=a[i++];
   assert(marker!==0&&marker!==216&&marker!==217&&i+2<=a.length,"JPEG tidak sah.");
   const len=(a[i]<<8)+a[i+1],end=i+len;assert(len>=2&&end<=a.length,"JPEG tidak sah.");
-  if(marker===192){assert(len>=8,"Dimensi JPEG tidak sah.");const h=(a[i+3]<<8)+a[i+4],w=(a[i+5]<<8)+a[i+6];assert(w>0&&h>0&&w<=1400&&h<=1400,"Dimensi gambar melebihi 1400 piksel.");assert(!dimensions,"JPEG tidak sah.");dimensions=true}
+  if(marker===192){assert(len>=8,"Dimensi JPEG tidak sah.");const h=(a[i+3]<<8)+a[i+4],w=(a[i+5]<<8)+a[i+6];assert(w>0&&h>0&&w<=1080&&h<=1080,"Dimensi gambar melebihi 1080 piksel.");assert(!dimensions,"JPEG tidak sah.");dimensions=true}
   else if(marker>=193&&marker<=207&&![196,200,204].includes(marker))throw new HTTPError("Format JPEG progresif tidak disokong. Pilih semula gambar.");
   if(marker===218){
    assert(dimensions,"Dimensi JPEG tidak sah.");let j=end;while(j<a.length-1){if(a[j++]!==255)continue;const m=a[j++];if(m===0||m>=208&&m<=215)continue;if(m===217){assert(j===a.length,"Data tambahan gambar tidak diterima.");segments.push(a.slice(start,j));const total=segments.reduce((n,p)=>n+p.length,0),out=new Uint8Array(total);let o=0;for(const p of segments){out.set(p,o);o+=p.length}return out}throw new HTTPError("Struktur JPEG tidak disokong.")}throw new HTTPError("JPEG tidak lengkap.")
@@ -95,7 +96,7 @@ const postColumns=`p.id,p.cat,p.title,p.body,p.poll,p.sensitive,p.status,p.creat
  EXISTS(SELECT 1 FROM reactions r WHERE r.post_id=p.id AND r.author=?) liked,
  EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.author=?) saved,
  (SELECT choice FROM votes v WHERE v.post_id=p.id AND v.author=?) vote,
- (SELECT json_group_array(id) FROM (SELECT id FROM media m WHERE m.post_id=p.id ORDER BY position)) photos,
+ (SELECT json_group_array(id) FROM (SELECT id FROM media m WHERE m.post_id=p.id ORDER BY position)) photos, EXISTS(SELECT 1 FROM media_expired me WHERE me.post_id=p.id) photos_expired,
  (SELECT json_group_array(json_object('choice',choice,'n',n)) FROM (SELECT choice,count(*) n FROM votes v WHERE v.post_id=p.id GROUP BY choice)) vote_counts`;
 async function postList(db,id,where,args=[],limit=60){
  return rows(by(db,"SELECT "+postColumns+" FROM posts p WHERE "+where+" ORDER BY p.created DESC LIMIT ?",id,id,id,id,...args,limit))
@@ -103,7 +104,7 @@ async function postList(db,id,where,args=[],limit=60){
 function postPayload(r,likes,bookmarks,votes){
  const flagged=r.liked?1:0;if(flagged)likes[r.id]=true;if(r.saved)bookmarks[r.id]=true;if(r.vote!==null&&r.vote!==undefined)votes[r.id]=r.vote;
  const poll=parse(r.poll,null),vcounts=parse(r.vote_counts,[]),counts=poll?.map((_,i)=>Math.max(0,(vcounts.find(v=>v.choice===i)?.n||0)-(r.vote===i?1:0)));
- return {id:r.id,cat:r.cat,title:r.title,body:r.body,status:r.status,created:r.created,mine:!!r.mine,sensitive:!!r.sensitive,likes:Math.max(0,r.likes_total-flagged),commentsBase:r.comments_total,comments:[],photos:parse(r.photos,[]),...(poll?{poll:{options:poll,votes:counts}}:{})}
+ return {id:r.id,cat:r.cat,title:r.title,body:r.body,status:r.status,created:r.created,mine:!!r.mine,sensitive:!!r.sensitive,likes:Math.max(0,r.likes_total-flagged),commentsBase:r.comments_total,comments:[],photos:parse(r.photos,[]),photosExpired:!!r.photos_expired,...(poll?{poll:{options:poll,votes:counts}}:{})}
 }
 async function bootstrap(env,sess){
  const db=env.DB,id=sess.id;
@@ -124,7 +125,8 @@ async function bootstrap(env,sess){
  const mineComments=await rows(by(db,"SELECT c.post_id,c.status,c.created FROM comments c JOIN posts p ON p.id=c.post_id WHERE c.author=? AND c.status IN ('pending','approved') AND p.status='approved' ORDER BY c.created DESC LIMIT 25",id));
  const mineReports=await rows(by(db,"SELECT post_id,status,created FROM reports WHERE author=? ORDER BY created DESC LIMIT 25",id));
  const activities=[...Array.from(map.values()).filter(p=>p.mine&&(p.status==="pending"||p.status==="approved")).map(p=>({text:"Confession #"+p.id.slice(0,8)+" · "+p.status,created:p.created})),...mineComments.map(c=>({text:"Komen #"+c.post_id.slice(0,8)+" · "+c.status,created:c.created})),...mineReports.map(r=>({text:"Laporan #"+r.post_id.slice(0,8)+" · "+r.status,created:r.created}))].sort((a,b)=>b.created-a.created);
- return {posts:[...map.values()],likes,bookmarks,votes,activities,reports,admin:sess.admin,siteKey:env.TURNSTILE_SITE_KEY||"",canPost:gateReady(env)&&(env.BETA_OPEN==="true"||sess.admin),adminConfigured:gateReady(env)&&typeof env.ADMIN_PASSWORD==="string"&&env.ADMIN_PASSWORD.length>=20,canPhoto:!!env.PHOTOS}
+ const modules=await moduleBootstrap(env,sess);const storage=await storageStatus(env);
+ return {...modules,posts:[...map.values()],likes,bookmarks,votes,activities,reports,admin:sess.admin,siteKey:env.TURNSTILE_SITE_KEY||"",canPost:gateReady(env)&&(env.BETA_OPEN==="true"||sess.admin),adminConfigured:gateReady(env)&&typeof env.ADMIN_PASSWORD==="string"&&env.ADMIN_PASSWORD.length>=20,canPhoto:!!env.PHOTOS&&!storage.locked&&!storage.cleaning&&storage.bytes<storage.cap}
 }
 async function readable(env,id,sess){assert(validID(id),"Confession tidak sah.");const p=await by(env.DB,"SELECT * FROM posts WHERE id=?",id).first();assert(p&&(p.status==="approved"||(p.status==="pending"&&p.author===sess.id)||sess.admin),"Confession tidak tersedia.",404);return p}
 async function publicPost(env,id,sess){const p=await readable(env,id,sess);assert(p.status==="approved","Confession belum diluluskan.",403);return p}
@@ -139,16 +141,17 @@ async function createPost(req,env,sess){
  for(const file of files){assert(file instanceof Blob&&file.type==="image/jpeg"&&file.size<=800000,"Fail JPEG tidak sah atau terlalu besar.");images.push({id:uid(),bytes:sanitizeJPEG(await file.arrayBuffer())})}
  const id=uid(),now=Date.now(),keys=[];
  try{
-  for(const img of images){await env.PHOTOS.put(img.id,img.bytes,{httpMetadata:{contentType:"image/jpeg"}});keys.push(img.id)}
-  await env.DB.batch([by(env.DB,"INSERT INTO posts(id,author,cat,title,body,poll,sensitive,status,created,updated) VALUES(?,?,?,?,?,?,?,'pending',?,?)",id,sess.id,content.cat,content.title,content.bodyText,content.poll?JSON.stringify(content.poll):null,content.sensitive,now,now),...images.map((img,i)=>by(env.DB,"INSERT INTO media(id,post_id,position,bytes) VALUES(?,?,?,?)",img.id,id,i,img.bytes.length))])
- }catch(e){await Promise.allSettled(keys.map(k=>env.PHOTOS.delete(k)));throw e}
+  for(const img of images){await guardedPut(env,img.id,img.bytes,assert);keys.push(img.id)}
+  await env.DB.batch([by(env.DB,"INSERT INTO posts(id,author,cat,title,body,poll,sensitive,status,created,updated) VALUES(?,?,?,?,?,?,?,'pending',?,?)",id,sess.id,content.cat,content.title,content.bodyText,content.poll?JSON.stringify(content.poll):null,content.sensitive,now,now),...images.map((img,i)=>by(env.DB,"INSERT INTO media(id,post_id,position,bytes) VALUES(?,?,?,?)",img.id,id,i,img.bytes.length)),...caseStatement(env.DB,sess.id,id,content.title+" "+content.bodyText)])
+ }catch(e){await Promise.allSettled(keys.map(k=>deleteObject(env,k)));throw e}
  return json({id,status:"pending"},201)
 }
 async function route(req,env,sess,parts){
  const [action,id]=parts,db=env.DB,method=req.method;
+ if(/^(ads-|safety-|storage-|asset$)/.test(action)){const r=await moduleRoute(req,env,sess,parts,{assert,str,json,body,sameOrigin,rate,challenge,hmac,limitedBody,sanitizeJPEG});if(r)return r;return json({error:"Laluan tidak tersedia."},404)}
  if(method==="GET"&&action==="bootstrap")return json(await bootstrap(env,sess));
  if(method==="GET"&&action==="media"){
-  assert(validID(id),"Gambar tidak tersedia.",404);const media=await by(db,"SELECT post_id FROM media WHERE id=?",id).first();assert(media&&env.PHOTOS,"Gambar tidak tersedia.",404);await readable(env,media.post_id,sess);const object=await env.PHOTOS.get(id);assert(object,"Gambar tidak tersedia.",404);
+  assert(validID(id),"Gambar tidak tersedia.",404);const media=await by(db,"SELECT post_id FROM media WHERE id=?",id).first();assert(media&&env.PHOTOS,"Gambar tidak tersedia.",404);await readable(env,media.post_id,sess);const object=await guardedGet(env,id,assert);assert(object,"Gambar tidak tersedia.",404);
   return new Response(object.body,{headers:{"Content-Type":"image/jpeg","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Cross-Origin-Resource-Policy":"same-origin"}})
  }
  if(method==="GET"&&action==="comments"){
@@ -191,7 +194,7 @@ async function route(req,env,sess,parts){
  }else if(action==="vote"){
   await rate(env,req,sess,"vote",30,3600000,90);const opts=parse(p.poll,[]);assert(Number.isInteger(v.choice)&&v.choice>=0&&v.choice<opts.length,"Pilihan undian tidak sah.");await by(db,"INSERT OR IGNORE INTO votes(post_id,author,choice) VALUES(?,?,?)",p.id,sess.id,v.choice).run()
  }else if(action==="comment"){
-  await rate(env,req,sess,"comment",15,3600000,40);await challenge(env,req,v.proof,"comment");const text=str(v.text||"",600);assert(text&&!privateText(text),"Tulis komen tanpa maklumat peribadi.");await by(db,"INSERT INTO comments(id,post_id,author,text,status,created) VALUES(?,?,?,?,'pending',?)",uid(),p.id,sess.id,text,Date.now()).run()
+  await rate(env,req,sess,"comment",15,3600000,40);await challenge(env,req,v.proof,"comment");const text=str(v.text||"",600);assert(text&&!privateText(text),"Tulis komen tanpa maklumat peribadi.");await db.batch([by(db,"INSERT INTO comments(id,post_id,author,text,status,created) VALUES(?,?,?,?,'pending',?)",uid(),p.id,sess.id,text,Date.now()),...caseStatement(db,sess.id,p.id,text)])
  }else{
   await rate(env,req,sess,"report",10,3600000,30);await challenge(env,req,v.proof,"report");const detail=str(v.detail||"",500);assert(reasons.has(v.reason)&&!privateText(detail),"Laporan tidak sah.");await by(db,"INSERT OR IGNORE INTO reports(id,post_id,author,reason,detail,status,created) VALUES(?,?,?,?,?,'pending',?)",uid(),p.id,sess.id,v.reason,detail,Date.now()).run()
  }
@@ -200,6 +203,7 @@ async function route(req,env,sess,parts){
 export async function onRequest(context){
  const {request:req,env}=context;try{
   assert(config(env),"Konfigurasi pangkalan data atau sesi belum lengkap.",503);
+  await ensureModules(env.DB);
   const sess=await session(req,env);
   let res;try{res=await route(req,env,sess,Array.isArray(context.params.path)?context.params.path:String(context.params.path||"").split("/").filter(Boolean))}catch(e){if(!(e instanceof HTTPError))console.error("UKMC API failure",e?.name||"Error");res=json({error:e instanceof HTTPError?e.message:"Perkhidmatan tidak tersedia. Cuba lagi."},e instanceof HTTPError?e.status:500)}
   if(sess.newCookie)res.headers.append("Set-Cookie",sess.newCookie);return res

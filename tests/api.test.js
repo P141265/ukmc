@@ -6,7 +6,7 @@ import {onRequest,sanitizeJPEG} from "../functions/api/[[path]].js";
 const root=new URL("../",import.meta.url),origin="https://ukmc.pages.dev";
 class D1 {
  constructor(){this.db=new DatabaseSync(":memory:");this.db.exec(fs.readFileSync(new URL("schema.sql",root),"utf8"))}
- prepare(sql){const db=this.db;return{bind(...values){const st=db.prepare(sql);return {all:async()=>({results:st.all(...values)}),first:async()=>st.get(...values)||null,run:async()=>st.run(...values),_run:()=>st.run(...values)}}}}
+ prepare(sql){const db=this.db;return{bind(...values){return {all:async()=>({results:db.prepare(sql).all(...values)}),first:async()=>db.prepare(sql).get(...values)||null,run:async()=>db.prepare(sql).run(...values),_run:()=>db.prepare(sql).run(...values)}}}}
  async batch(stmts){this.db.exec("BEGIN");try{const r=stmts.map(x=>x._run());this.db.exec("COMMIT");return r}catch(e){this.db.exec("ROLLBACK");throw e}}
 }
 const fixture=Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/4QBIRXhpZgAATU0AKgAAAAgAAQEOAAIAAAAlAAAAGgAAAABUZXN0IG1ldGFkYXRhIHNob3VsZCBuZXZlciBiZSBzdG9yZWQAAP/bAEMABQMEBAQDBQQEBAUFBQYHDAgHBwcHDwsLCQwRDxISEQ8RERMWHBcTFBoVEREYIRgaHR0fHx8TFyIkIh4kHB4fHv/bAEMBBQUFBwYHDggIDh4UERQeHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHv/AABEIABAAEAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AMGiiiv1s9U//9k=", "base64");
@@ -121,4 +121,83 @@ test("rejected and removed content disappears from author profile, activities an
 
 test("configuration missing fails closed",async()=>{
  const client=new Client({},"192.0.2.4");assert.equal((await client.json("bootstrap")).code,503);
+});
+
+async function upload(client,kind,id=""){
+ const headers=new Headers({"CF-Connecting-IP":client.ip,"Cookie":[...client.cookies].map(([k,v])=>k+"="+v).join("; "),"Origin":origin,"Sec-Fetch-Site":"same-origin","Content-Type":"image/jpeg","X-Asset-Type":kind,"X-Thread-ID":id});
+ const res=await onRequest({request:new Request(origin+"/api/ads-upload",{method:"POST",headers,body:fixture}),env:client.env,params:{path:["ads-upload"]}});return {code:res.status,body:await res.json()}
+}
+test("ad request, access code, private QR and receipt, manual bank confirmation and scheduled publication",async()=>{
+ const env=environment(),visitor=new Client(env,"192.0.2.20"),other=new Client(env,"192.0.2.21"),admin=new Client(env,"192.0.2.22");
+ await visitor.json("bootstrap");await other.json("bootstrap");await admin.json("admin-login",{password:env.ADMIN_PASSWORD,proof:"login"});
+ const request=await visitor.json("ads-create",{package:"featured",brand:"Example Campus Shop",title:"Synthetic ad",description:"Synthetic poster for test",destination:"https://example.com/",agree:true,proof:"ads"});
+ assert.equal(request.code,201,JSON.stringify(request.body));const {id,code}=request.body;assert.equal(code.length,64);
+ assert.equal((await other.json("ads-chat/"+id)).code,404);
+ assert.equal((await other.json("ads-access",{id,code:"a".repeat(64)})).code,404);
+ assert.equal((await visitor.json("ads-action/"+id,{action:"approve"})).code,403);
+ assert.equal((await admin.json("ads-action/"+id,{action:"approve"})).code,503);
+ assert.equal((await upload(admin,"qr")).code,200);
+ const qr=(await admin.json("bootstrap")).body.companyQR;
+ assert.equal((await other.req("asset/"+qr)).status,404);assert.equal((await visitor.req("asset/"+qr)).status,404);
+ assert.equal((await upload(visitor,"poster",id)).code,200);
+ let a=(await visitor.json("ads-chat/"+id)).body.ad;
+ const poster=a.poster;
+ assert.equal((await other.req("asset/"+poster)).status,404);
+ assert.equal((await admin.json("ads-action/"+id,{action:"approve"})).code,200);
+ assert.equal((await visitor.req("asset/"+qr)).status,200);assert.equal((await other.req("asset/"+qr)).status,404);
+ assert.equal((await upload(visitor,"receipt",id)).code,200);
+ a=(await visitor.json("ads-chat/"+id)).body.ad;
+ assert.equal((await other.req("asset/"+a.receipt)).status,404);assert.equal((await admin.req("asset/"+a.receipt)).status,200);
+ assert.equal((await visitor.json("ads-action/"+id,{action:"reference",reference:"SYNTHETIC-TRANSACTION"})).code,200);
+ assert.equal((await admin.json("ads-action/"+id,{action:"schedule",starts:Date.now(),verified:false})).code,409);
+ assert.equal((await admin.json("ads-action/"+id,{action:"schedule",starts:Date.now(),verified:true})).code,200);
+ const publicState=(await other.json("bootstrap")).body;
+ assert.equal(publicState.ads[0].id,id);assert.equal(publicState.ads[0].receipt,undefined);assert.equal(publicState.ads[0].qr,undefined);assert.equal(publicState.ads[0].owner,undefined);assert.equal((await other.req("asset/"+poster)).status,200);
+ assert.equal((await other.json("ads-metric",{id,kind:"impressions"})).code,200);
+ assert.equal((await other.json("ads-metric",{id,kind:"impressions"})).code,200);
+ assert.equal((await admin.json("ads-chat/"+id)).body.ad.impressions,1);
+ assert.equal((await other.json("ads-access",{id,code})).code,200);
+ assert.equal((await visitor.json("ads-chat/"+id)).code,404);assert.equal((await other.json("ads-chat/"+id)).code,200);
+ env.DB.db.prepare("UPDATE ads SET ends=? WHERE id=?").run(Date.now()-1,id);
+ assert.equal((await visitor.json("bootstrap")).body.ads.length,0);
+ assert.equal((await visitor.req("asset/"+poster)).status,404);
+ env.DB.db.close()
+});
+test("Safety cases detected, inaccessible to strangers, voluntary sharing and audited admin access",async()=>{
+ const env=environment(),visitor=new Client(env,"192.0.2.30"),other=new Client(env,"192.0.2.31"),admin=new Client(env,"192.0.2.32");
+ await visitor.json("bootstrap");await other.json("bootstrap");await admin.json("admin-login",{password:env.ADMIN_PASSWORD,proof:"login"});
+ const form=new FormData();form.append("data",JSON.stringify({cat:"campus",title:"Synthetic safety test",body:"This is a synthetic test containing the phrase nak mati.",agree:true,proof:"post"}));
+ const post=await visitor.json("posts",form);assert.equal(post.code,201);
+ let c=(await visitor.json("bootstrap")).body.mySafety[0];assert.ok(c);assert.equal((await other.json("safety-chat/"+c.id)).code,404);
+ assert.equal((await other.json("bootstrap")).body.safetyCases,undefined);
+ assert.equal((await visitor.json("safety-chat/"+c.id,{text:"Synthetic test",location:"Example location",consent:false})).code,400);
+ assert.equal((await visitor.json("safety-chat/"+c.id,{text:"Synthetic test",location:"Example location",consent:true})).code,200);
+ const cs=(await admin.json("safety-chat/"+c.id)).body;
+ assert.match(cs.case.excerpt,/Synthetic safety test/);assert.match(cs.messages[0].text,/Example location/);
+ assert.ok((await admin.json("bootstrap")).body.audit.some(x=>x.action==="safety_read"));
+ assert.equal((await other.json("safety-action/"+c.id,{status:"closed"})).code,403);
+ assert.equal((await admin.json("safety-action/"+c.id,{status:"review"})).code,200);
+ assert.equal((await admin.json("safety-action/"+c.id,{status:"closed"})).code,200);
+ assert.equal((await visitor.json("bootstrap")).body.mySafety.length,0);
+ env.DB.db.close()
+});
+test("R2 cap, fail closed, protected case images, and automatic old image cleanup without deleting text",async()=>{
+ const env=environment(),visitor=new Client(env,"192.0.2.40"),admin=new Client(env,"192.0.2.41");
+ await visitor.json("bootstrap");await admin.json("admin-login",{password:env.ADMIN_PASSWORD,proof:"login"});
+ const p=(await visitor.json("posts",confession("post",true))).body.id;
+ const p2=(await visitor.json("posts",confession("post",true))).body.id;
+ await admin.json("moderate",{action:"approve",id:p});await admin.json("moderate",{action:"approve",id:p2});
+ env.DB.db.prepare("UPDATE posts SET created=?").run(Date.now()-60*86400000);
+ env.DB.db.prepare("INSERT INTO safety_cases(id,owner,post_id,reason,created,updated) VALUES(?,?,?,?,?,?)").run(crypto.randomUUID(),"test",p2,"synthetic case",Date.now(),Date.now());
+ // Simulate high existing reservation usage without allocating GB of memory.
+ env.DB.db.prepare("UPDATE storage_control SET bytes=9500000000,cleaning=1").run();
+ await admin.json("storage-action",{action:"cleanup"});
+ assert.equal(env.DB.db.prepare("SELECT COUNT(*) n FROM media WHERE post_id=?").get(p).n,0);
+ assert.equal(env.DB.db.prepare("SELECT COUNT(*) n FROM media WHERE post_id=?").get(p2).n,1);
+ assert.ok(env.DB.db.prepare("SELECT id FROM posts WHERE id=?").get(p));
+ assert.equal((await visitor.json("posts",confession("post",true))).code,503);
+ const state=(await visitor.json("bootstrap")).body;
+ assert.equal(state.canPhoto,false);assert.equal(state.posts.find(x=>x.id===p).photosExpired,true);
+ assert.equal((await visitor.json("posts",confession())).code,201);
+ env.DB.db.close()
 });
