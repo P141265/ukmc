@@ -50,3 +50,10 @@ test("initial ad application contains optional poster input, while confession co
  const form=el("#modal-root").innerHTML;assert.match(form,/Poster iklan \(pilihan\)/);assert.match(form,/name="poster" type="file"/);assert.match(form,/Hantar permohonan/);
  vm.runInContext('state.canPost=true;composer()',context);assert.doesNotMatch(el("#modal-root").innerHTML,/type="file"/)
 });
+test("community guidelines disclose sender responsibility and preserve statutory obligations",async()=>{
+ const {el,context}=boot();await vm.runInContext("sync()",context);
+ vm.runInContext("guidelines()",context);
+ const dialog=el("#modal-root").innerHTML;assert.match(dialog,/tanggungjawab serta risiko pengirim sendiri/);assert.match(dialog,/Setakat yang dibenarkan oleh undang-undang/);assert.match(dialog,/Penafian ini tidak mengecualikan/);
+ vm.runInContext('state.canPost=true;mountChallenge=()=>{};composer()',context);
+ assert.match(el("#modal-root").innerHTML,/bertanggungjawab atas confession yang saya hantar/);
+});
