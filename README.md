@@ -38,7 +38,7 @@ Cipta widget Turnstile untuk hostname sebenar `ukmc.pages.dev` sahaja. Ambil Sit
 Jangan hantar nilai rahsia dalam chat, repositori atau screenshot. Konfigurasi env untuk Production dan Preview dibuat berasingan. Gunakan database dan bucket ujian berasingan bagi preview. Redeploy selepas binding dan secrets ditetapkan.
 
 ## 6. Pengesahan sebelum pelancaran
-- Log masuk dari menu Moderasi sebagai admin.
+- Log masuk sebagai admin melalui pautan khas moderator yang diberikan kepada pemilik; menu moderasi tidak dipaparkan dalam navigasi awam.
 - Admin boleh menguji penghantaran sementara BETA_OPEN=false. Pastikan Turnstile menerima hostname, metadata JPEG dibuang, dan gambar tidak tersedia kepada pengguna lain sebelum diluluskan.
 - Buka tetingkap private/incognito lain sebagai pelawat; semak status pending, interaksi, kelulusan komen, laporan dan nyahsiar serta bahawa moderator tidak boleh diakses tanpa log masuk. Jangan guna gambar atau data orang sebenar untuk ujian.
 - Semak penggunaan D1/Functions/R2 dan had pelan. Pastikan moderator dan garis panduan operasi tersedia.
